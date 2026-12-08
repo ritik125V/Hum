@@ -25,9 +25,10 @@ import androidx.core.view.WindowInsetsCompat
 import com.bravemusic.player.adblock.BraveShield
 import com.bravemusic.player.adblock.BraveShieldSyncWorker
 import com.bravemusic.player.databinding.ActivityMainBinding
-import com.bravemusic.player.playback.AudioDiskCache
 import com.bravemusic.player.playback.MediaPlaybackService
 import com.bravemusic.player.ui.SettingsBottomSheet
+import com.bravemusic.player.utils.SettingsManager
+import com.bravemusic.player.webview.ScriptletInjector
 import com.bravemusic.player.webview.BraveMusicBridge
 import com.bravemusic.player.webview.MusicWebChromeClient
 import com.bravemusic.player.webview.MusicWebViewClient
@@ -35,12 +36,13 @@ import com.bravemusic.player.webview.MusicWebViewClient
 class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
-    private lateinit var audioCache: AudioDiskCache
     private lateinit var webChromeClient: MusicWebChromeClient
     private var playbackService: MediaPlaybackService? = null
     private var isServiceBound = false
     private var isPlayerExpanded = false
     private var isDrawerOpen = false
+    private lateinit var settings: SettingsManager
+
 
     private val serviceConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
@@ -64,11 +66,10 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        settings = SettingsManager(this)
 
-        // 0. High display refresh rate (120Hz peak) & hardware acceleration
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            window.attributes.preferredRefreshRate = 120f
-        }
+        // 0. Hardware acceleration. Refresh rate is left to the system (adaptive) to save battery,
+        //    exactly like a regular browser does.
         window.setFlags(
             WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
             WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
@@ -89,9 +90,6 @@ class MainActivity : AppCompatActivity() {
         // 2. Schedule daily background updates for Brave Shield rules
         BraveShieldSyncWorker.schedulePeriodicSync(applicationContext)
 
-        // 3. Initialize Audio Disk Cache for zero-data repeat plays
-        audioCache = AudioDiskCache(applicationContext)
-
         // 4. Start & Bind Media Playback Service
         val serviceIntent = Intent(this, MediaPlaybackService::class.java)
         startService(serviceIntent)
@@ -100,12 +98,19 @@ class MainActivity : AppCompatActivity() {
         // 5. Request notification permission on Android 13+
         requestNotificationPermission()
 
+        // 5b. Outdated system WebView = slow, glitchy YouTube Music: offer a Play Store update once
+        com.bravemusic.player.webview.WebViewHealth.promptUpdateIfOutdated(this)
+
         // 6. Setup WebView
-        android.webkit.WebView.setWebContentsDebuggingEnabled(true)
+        // Remote inspection only in debug builds: a release build must not expose the signed-in page over USB
+        android.webkit.WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
         setupWebView()
 
         // 7. Setup Slide-in / Slide-out Edge Navigation Drawer
         setupEdgeDrawer()
+
+        // 7b. Audio-only / data saver flag for the page
+        ScriptletInjector.applyAudioOnlyMode(binding.webView, settings.isAudioOnlyEnabled)
 
         // 8. Setup Back Press Handling: Player collapse, drawer close, and history navigation
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -152,7 +157,7 @@ class MainActivity : AppCompatActivity() {
         webSettings.defaultTextEncodingName = "utf-8"
 
         // Ultra low-RAM & smooth settings matching Brave/Chrome Mobile
-        webSettings.offscreenPreRaster = false // Disable offscreen pre-raster to save RAM and stop UI thread jank
+        webSettings.offscreenPreRaster = true // Pre-paint tiles just outside the viewport: smoother scrolling (Chrome-like)
         webSettings.useWideViewPort = true
         webSettings.loadWithOverviewMode = false // Mobile browsers do not run overview mode
         webSettings.layoutAlgorithm = WebSettings.LayoutAlgorithm.NORMAL
@@ -177,9 +182,9 @@ class MainActivity : AppCompatActivity() {
         @Suppress("DEPRECATION")
         webSettings.setEnableSmoothTransition(true)
 
-        // Clean Chrome Mobile user agent matching Brave Browser on Android
-        // Forces YouTube Music to serve modern Lit/Polymer UI with hardware-accelerated animations
-        webSettings.userAgentString = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+        // Plain Chrome Mobile user agent carrying the engine's REAL Chrome version, so YouTube Music
+        // never ships code the installed WebView can't run (no "; wv" marker: Google sign-in rejects it)
+        webSettings.userAgentString = com.bravemusic.player.webview.WebViewHealth.userAgent(this)
 
         // Full cookie and login persistence support
         val cookieManager = CookieManager.getInstance()
@@ -223,7 +228,6 @@ class MainActivity : AppCompatActivity() {
         binding.webView.webChromeClient = webChromeClient
         binding.webView.webViewClient = MusicWebViewClient(
             context = applicationContext,
-            audioCache = audioCache,
             onPageLoaded = {
                 runOnUiThread {
                     webChromeClient.hideDropLoading()
@@ -375,6 +379,7 @@ class MainActivity : AppCompatActivity() {
     private fun openSettings() {
         val settingsSheet = SettingsBottomSheet(
             onSettingsChanged = {
+                ScriptletInjector.applyAudioOnlyMode(binding.webView, settings.isAudioOnlyEnabled)
                 playbackService?.refreshMetadataFromSettings()
             }
         )

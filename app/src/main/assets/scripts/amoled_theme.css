@@ -139,3 +139,31 @@ tp-yt-paper-dialog:has(ytmusic-mealbar-promo-renderer) {
     pointer-events: none !important;
     visibility: hidden !important;
 }
+
+/*
+ * Android WebView resolves `100dvh` to 0, so YouTube Music's
+ * `height: calc(100dvh - player-bar-height)` collapses the home feed to ~112px
+ * once a song is loaded (blank screen below the header). Use `100vh` instead.
+ */
+ytmusic-app-layout[is-contained-content-layout-enabled][player-visible] > #content {
+    height: calc(100vh - var(--ytmusic-player-bar-height, 64px)) !important;
+}
+
+
+/*
+ * Audio-only mode (html.hum-audio-only, on by default): the tiny 144p video stream is hidden,
+ * the player shows the track's artwork instead (YouTube's own #song-image layer).
+ */
+html.hum-audio-only #song-video,
+html.hum-audio-only .html5-main-video {
+    visibility: hidden !important;
+}
+/* Only while the player page is open, and never forcing visibility: a forced-visible artwork layer
+   would sit invisibly over the home feed when the player is closed and swallow every tap. */
+html.hum-audio-only ytmusic-player[player-page-open] #song-image {
+    display: block !important;
+}
+html.hum-audio-only ytmusic-player #song-image img {
+    object-fit: cover !important;
+    pointer-events: none !important;
+}

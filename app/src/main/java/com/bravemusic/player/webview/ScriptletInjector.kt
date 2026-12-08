@@ -4,15 +4,28 @@ import android.content.Context
 import android.util.Base64
 import android.webkit.WebView
 import com.bravemusic.player.adblock.BraveShield
+import com.bravemusic.player.utils.SettingsManager
 import java.io.InputStreamReader
 
 object ScriptletInjector {
 
     fun injectAll(context: Context, webView: WebView) {
+        val settings = SettingsManager(context)
+        // Flags first: ad_skipper.js reads window.__humAudioOnly when it filters stream formats
+        applyAudioOnlyMode(webView, settings.isAudioOnlyEnabled)
         injectScript(context, webView, "scripts/ad_skipper.js")
         injectAmoledTheme(context, webView)
         injectBraveCosmeticCss(webView)
         injectScript(context, webView, "scripts/background_audio.js")
+    }
+
+    /** Audio-only / data saver: stream audio + the smallest video only, and hide the video element. */
+    fun applyAudioOnlyMode(webView: WebView, enabled: Boolean) {
+        webView.evaluateJavascript(
+            "window.__humAudioOnly = $enabled; " +
+                "document.documentElement && document.documentElement.classList.toggle('hum-audio-only', $enabled);",
+            null
+        )
     }
 
     private fun injectScript(context: Context, webView: WebView, assetPath: String) {

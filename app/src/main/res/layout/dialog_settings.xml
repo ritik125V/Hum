@@ -250,6 +250,59 @@
             android:layout_marginBottom="16dp"
             android:background="#1AFFFFFF" />
 
+        <!-- SECTION: PLAYER -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:src="@drawable/ic_music_equalizer"
+                app:tint="@color/neon_coral"
+                android:contentDescription="Player" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_marginStart="8dp"
+                android:layout_height="wrap_content"
+                android:text="PLAYER"
+                android:textColor="@color/neon_coral"
+                android:textSize="11sp"
+                android:fontFamily="sans-serif-black"
+                android:letterSpacing="0.08" />
+        </LinearLayout>
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/switchAudioOnly"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:text="Audio-only mode (data saver)"
+            android:textColor="#FFFFFF"
+            android:textSize="14sp"
+            android:fontFamily="sans-serif-medium"
+            app:thumbTint="#FFFFFF"
+            app:trackTint="@color/neon_coral" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:text="Music videos play as audio with artwork. Saves mobile data and battery. Applies to the next song."
+            android:textColor="#88FFFFFF"
+            android:textSize="12sp" />
+
+        <!-- Divider -->
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="20dp"
+            android:layout_marginBottom="16dp"
+            android:background="#1AFFFFFF" />
+
         <!-- SECTION: APP UPDATES & ABOUT -->
         <LinearLayout
             android:layout_width="match_parent"

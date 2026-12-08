@@ -9,13 +9,11 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import com.bravemusic.player.adblock.BraveShield
-import com.bravemusic.player.playback.AudioDiskCache
 import com.bravemusic.player.utils.SettingsManager
 import java.io.ByteArrayInputStream
 
 class MusicWebViewClient(
     private val context: Context,
-    private val audioCache: AudioDiskCache,
     private val onPageLoaded: () -> Unit
 ) : WebViewClient() {
 
@@ -88,14 +86,6 @@ class MusicWebViewClient(
             Log.d(TAG, "BraveShield BLOCKED ad stream: $url")
             com.bravemusic.player.adblock.BraveShieldMetrics.recordBlocked(url, 250000L) // ad video chunk ~250KB
             return createEmptyResponse()
-        }
-
-        // 2. CACHE CHECK: If audio is already stored on disk, serve from local flash
-        if (url.contains("googlevideo.com/videoplayback")) {
-            val cachedResponse = audioCache.getCachedResponse(url)
-            if (cachedResponse != null) {
-                return cachedResponse
-            }
         }
 
         return super.shouldInterceptRequest(view, request)
