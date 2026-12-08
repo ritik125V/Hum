@@ -26,6 +26,12 @@
             return data;
         }
 
+        // Audio-only / data saver: keep every audio stream but only the smallest video stream.
+        // (Removing video entirely makes the web player skip tracks; one tiny 144p track keeps it stable.)
+        if (window.__humAudioOnly !== false && data.streamingData) {
+            limitToAudioAndSmallestVideo(data.streamingData);
+        }
+
         // Delete ad placements and slot definitions
         delete data.adPlacements;
         delete data.playerAds;
@@ -69,6 +75,25 @@
         return data;
     }
 
+    function limitToAudioAndSmallestVideo(sd) {
+        try {
+            if (!Array.isArray(sd.adaptiveFormats) || sd.__humLimited) return;
+            var audio = [], smallest = null;
+            for (var i = 0; i < sd.adaptiveFormats.length; i++) {
+                var f = sd.adaptiveFormats[i];
+                var mime = String(f && f.mimeType || '');
+                if (mime.indexOf('audio/') === 0) {
+                    audio.push(f);
+                } else if (mime.indexOf('video/') === 0 && (!smallest || (f.bitrate || 0) < (smallest.bitrate || 0))) {
+                    smallest = f;
+                }
+            }
+            if (audio.length === 0) return; // never leave the player without audio
+            sd.adaptiveFormats = smallest ? audio.concat([smallest]) : audio;
+            sd.__humLimited = true;
+        } catch (e) {}
+    }
+
     // 2. Hook JSON.parse with string fast-path for instantaneous parsing
     const originalParse = JSON.parse;
     JSON.parse = function(text, reviver) {
@@ -77,7 +102,8 @@
             text.includes('adPlacements') || 
             text.includes('playerAds') || 
             text.includes('adSlots') || 
-            text.includes('mealbarPromoRenderer')
+            text.includes('mealbarPromoRenderer') ||
+            text.includes('"streamingData"')
         )) {
             return pruneAdData(result);
         }
@@ -99,7 +125,8 @@
                 text.includes('adPlacements') || 
                 text.includes('playerAds') || 
                 text.includes('adSlots') || 
-                text.includes('mealbarPromoRenderer')
+                text.includes('mealbarPromoRenderer') ||
+                text.includes('"streamingData"')
             )) {
                 try {
                     return JSON.stringify(pruneAdData(originalParse(text)));
@@ -222,9 +249,43 @@
                 } else {
                     d.remove();
                 }
+                continue;
+            }
+            // "Open in the YouTube Music app" / "Get the app" nag: press its own "Not now" so YouTube remembers
+            if (d.getAttribute('aria-hidden') !== 'true' && OPEN_APP_NAG.test(d.textContent || '')) {
+                var btns = d.querySelectorAll('button');
+                var dismissed = false;
+                for (var k = 0; k < btns.length; k++) {
+                    if (DISMISS_LABEL.test((btns[k].textContent || '').trim())) {
+                        btns[k].click();
+                        dismissed = true;
+                        break;
+                    }
+                }
+                if (!dismissed && typeof d.close === 'function') d.close();
             }
         }
     }
+    var OPEN_APP_NAG = /open in the youtube music app|get the youtube music app|open the app|use the app/i;
+    var DISMISS_LABEL = /^(not now|no thanks|dismiss|close|cancel)$/i;
+
+    // Targeted observer on the popup container only (not the whole document): catches nags shown late
+    function attachPopupObserver() {
+        var container = document.querySelector('ytmusic-popup-container');
+        if (!container) {
+            setTimeout(attachPopupObserver, 1000);
+            return;
+        }
+        if (container.__hum_popup_obs) return;
+        container.__hum_popup_obs = true;
+        var pending = false;
+        new MutationObserver(function() {
+            if (pending) return;
+            pending = true;
+            setTimeout(function() { pending = false; autoDismissPromos(); }, 150);
+        }).observe(container, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-hidden', 'opened'] });
+    }
+    attachPopupObserver();
 
     // Monitor playback start without accelerating playbackRate
     document.addEventListener('play', function(e) {

@@ -11,8 +11,8 @@ android {
         applicationId = "com.bravemusic.player"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         
@@ -68,14 +68,6 @@ dependencies {
     implementation(libs.material)
     implementation(libs.androidx.media)
     
-    // Background audio & Lockscreen controls
-    implementation(libs.androidx.media3.exoplayer)
-    implementation(libs.androidx.media3.session)
-    implementation(libs.androidx.media3.ui)
-    implementation(libs.androidx.media3.datasource.okhttp)
-    
-    // Asynchronous image loading with memory-efficient cache
-    implementation(libs.coil)
     
     // Background periodic rule sync
     implementation(libs.androidx.work.runtime.ktx)

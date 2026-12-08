@@ -34,14 +34,12 @@ class MediaPlaybackService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
     private val serviceScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private lateinit var settings: SettingsManager
-    private var audioEngine: NativeAudioEngine? = null
 
     var onPlayAction: (() -> Unit)? = null
     var onPauseAction: (() -> Unit)? = null
     var onNextAction: (() -> Unit)? = null
     var onPreviousAction: (() -> Unit)? = null
 
-    fun getAudioEngine(): NativeAudioEngine? = audioEngine
 
     private var lastRealTitle = "HUM"
     private var lastRealArtist = "Ad-free streaming"
@@ -65,15 +63,6 @@ class MediaPlaybackService : Service() {
         createNotificationChannel()
         initMediaSession()
         initWakeLock()
-        initAudioEngine()
-    }
-
-    private fun initAudioEngine() {
-        audioEngine = NativeAudioEngine(applicationContext).apply {
-            onTrackEnded = {
-                onNextAction?.invoke()
-            }
-        }
     }
 
     private fun initWakeLock() {
@@ -104,21 +93,13 @@ class MediaPlaybackService : Service() {
             setCallback(object : MediaSessionCompat.Callback() {
                 override fun onPlay() {
                     Log.d(TAG, "MediaSessionCompat: onPlay received")
-                    if (audioEngine?.currentTrackTitle?.value?.isNotEmpty() == true) {
-                        audioEngine?.play()
-                    } else {
-                        onPlayAction?.invoke()
-                    }
+                    onPlayAction?.invoke()
                     updatePlaybackState(true)
                 }
 
                 override fun onPause() {
                     Log.d(TAG, "MediaSessionCompat: onPause received")
-                    if (audioEngine?.isPlayingState?.value == true) {
-                        audioEngine?.pause()
-                    } else {
-                        onPauseAction?.invoke()
-                    }
+                    onPauseAction?.invoke()
                     updatePlaybackState(false)
                 }
 
@@ -473,19 +454,10 @@ class MediaPlaybackService : Service() {
             stopForeground(true)
         }
 
-        audioEngine?.release()
-        audioEngine = null
-
         val notificationManager = getSystemService(NotificationManager::class.java)
         notificationManager?.cancel(NOTIFICATION_ID)
 
         stopSelf()
-    }
-
-    fun playNativeStream(url: String, title: String, artist: String, artworkUrl: String) {
-        audioEngine?.playStream(url, title, artist, artworkUrl)
-        updateMetadata(title, artist, "YouTube Music", artworkUrl)
-        updatePlaybackState(true)
     }
 
     override fun onDestroy() {

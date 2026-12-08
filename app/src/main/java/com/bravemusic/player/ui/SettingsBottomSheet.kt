@@ -53,6 +53,7 @@ class SettingsBottomSheet(
 
         setupLauncherAndIcons()
         setupNotificationPlayer()
+        binding.switchAudioOnly.isChecked = settings.isAudioOnlyEnabled
         setupUpdatesSection()
 
         // Apply
@@ -122,6 +123,7 @@ class SettingsBottomSheet(
     }
 
     private fun saveAllSettings() {
+        settings.isAudioOnlyEnabled = binding.switchAudioOnly.isChecked
         settings.isCustomMetadataEnabled = binding.switchCustomMetadata.isChecked
         settings.customTitle = binding.etCustomTitle.text?.toString()?.ifEmpty { "Focus Audio" } ?: "Focus Audio"
         settings.customArtist = binding.etCustomArtist.text?.toString()?.ifEmpty { IconManager.APP_NAME } ?: IconManager.APP_NAME

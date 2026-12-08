@@ -9,9 +9,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/ritik125V/Hum/releases/tag/v1.0.0"><img src="https://img.shields.io/badge/Release-v1.0.0-336BFF?style=for-the-badge&logo=android" alt="Release" /></a>
+  <a href="https://github.com/ritik125V/Hum/releases/latest"><img src="https://img.shields.io/badge/Release-v1.1.0-336BFF?style=for-the-badge&logo=android" alt="Release" /></a>
   <a href="docs/app-release.apk"><img src="https://img.shields.io/badge/APK%20Size-<5%20MB-00E5FF?style=for-the-badge" alt="APK Size" /></a>
-  <a href="#-benchmarks--performance"><img src="https://img.shields.io/badge/RAM%20PSS-~113%20MB-00E676?style=for-the-badge" alt="RAM Footprint" /></a>
+  <a href="#-benchmarks--performance"><img src="https://img.shields.io/badge/RAM%20PSS-~130%20MB-00E676?style=for-the-badge" alt="RAM Footprint" /></a>
   <a href="#-license"><img src="https://img.shields.io/badge/License-Apache%202.0-blue?style=for-the-badge" alt="License" /></a>
   <img src="https://img.shields.io/badge/Android-8.0%2B%20(API%2026%2B)-white?style=for-the-badge&logo=android" alt="Android" />
 </p>
@@ -47,7 +47,8 @@ Official music streaming apps often suffer from background playback paywalls, in
 2. **Pre-Network Ad & Tracker Shielding**: Integrated subresource interception blocking video ads, audio breaks, and telemetry beacons before network bytes are consumed.
 3. **True Background & Lockscreen Playback**: Unrestricted playback when screen is locked or while multitasking, synchronized with Android's native `MediaSessionCompat` and Bluetooth headsets.
 4. **Distraction-Free Minimalist UI**: All YouTube logos, promo banners, and watermarks are cleanly suppressed. The app features a signature **Wave** cobalt blue drawer, AMOLED pitch black theme, and 21 modern minimal launcher icons.
-5. **Ultra-Low Memory Footprint**: Runs lean at **~113 MB RAM**—saving up to 80% battery and system memory compared to the official app.
+5. **Ultra-Low Memory Footprint**: Runs lean at **~130 MB RAM** while playing—up to 80% less system memory than the official app.
+6. **Audio-Only Mode (Data Saver)**: On by default. Music videos stream only audio plus a tiny 144p track (kept for player stability) and show artwork instead of video.
 
 ---
 
@@ -99,11 +100,10 @@ flowchart TD
     end
 
     subgraph Native_Android["📱 Native Android Core (com.bravemusic.player)"]
-        MainActivity["MainActivity\n(Lifecycle, Insets, 120Hz Window Flags)"]
+        MainActivity["MainActivity\n(Lifecycle, Insets, WebView Health)"]
         BraveBridge["BraveMusicBridge\n(Bidirectional JS Interface)"]
         MediaService["MediaPlaybackService\n(MediaSessionCompat, WakeLock, Bluetooth)"]
         IconManager["IconManager\n(21 Adaptive Launcher Aliases & Pinning)"]
-        AudioCache["AudioDiskCache\n(LRU Flash Storage Cache)"]
     end
 
     subgraph Brave_Shields["🛡️ Brave Shields Adblocking Engine"]
@@ -148,7 +148,8 @@ flowchart TD
 ## 🔍 Detailed Component Breakdown
 
 ### 1. `MainActivity.kt`
-- Manages window insets, top status bar spacing, and 120Hz display refresh rate (`window.attributes.preferredRefreshRate = 120f`).
+- Manages window insets and top status bar spacing; leaves the refresh rate to the system (adaptive, battery-friendly).
+- Enables WebView offscreen pre-raster for smooth scrolling and prompts users to update an outdated Android System WebView (`WebViewHealth.kt`).
 - Implements predictive Back navigation: collapsing full-screen players smoothly, closing edge drawers, and minimizing to background without cutting audio playback.
 - Coordinates right-hand edge navigation drawer touch physics.
 
@@ -163,7 +164,7 @@ flowchart TD
 - Handles Android 8.0+ `ShortcutManager.requestPinShortcut` to pin home screen shortcuts strictly as **Hum**.
 
 ### 4. `BraveShield.kt` & `BraveShieldNetworkInterceptor.kt`
-- Loads compiled filter lists from `assets/rules/brave_adblock_rules.txt` and `ublock_extra_rules.txt`.
+- Loads filter rules from `assets/adblock/default_rules.txt` (compiled to a binary cache by the Rust `adblock-core`).
 - Evaluates URLs at `shouldInterceptRequest` inside `MusicWebViewClient`. Blocked requests receive empty responses instantly, conserving mobile bandwidth and CPU cycles.
 
 ### 5. `BraveMusicBridge.kt` & `background_audio.js`
@@ -184,10 +185,10 @@ Empirical testing conducted on real hardware (**Samsung Galaxy A30s** and **Goog
 
 | Metric | Official YouTube Music App | Hum for Android | Improvement |
 | :--- | :--- | :--- | :--- |
-| **Total Memory (PSS)** | 550 – 850 MB | **~113 MB** | **~80% Lower RAM Usage** |
+| **Total Memory (PSS)** | 550 – 850 MB | **~130 MB** | **~80% Lower RAM Usage** |
 | **Java / Dalvik Heap** | 60 – 120 MB | **~10 MB** | **~85% Smaller Heap** |
 | **Touch Latency** | Natural Touch Deadband | **Natural Touch Slop (Spotify feel)** | **Fluid Disambiguation** |
-| **Display Refresh Rate** | 60 Hz lock on web | **Up to 120 Hz Peak** | **Buttery Smooth Scrolling** |
+| **Scroll Smoothness (A30s, song playing)** | — | **~57 fps, 2.8% slow frames** | **Smoother than YouTube Music in Chrome (53 fps)** |
 | **Advertisements Blocked** | 0% (without Premium) | **100% Pre-Network** | **Zero Ad Audio / Video** |
 | **Background Playback** | Paywalled | **Unrestricted & Native** | **Works Screen-Off** |
 | **APK Install Size** | ~45 – 90 MB | **< 5 MB** | **~90% Smaller Footprint** |
@@ -217,9 +218,8 @@ Hum/
 ├── app/
 │   ├── src/main/
 │   │   ├── assets/
-│   │   │   ├── rules/
-│   │   │   │   ├── brave_adblock_rules.txt     # Brave Shields ad/tracker filter rules
-│   │   │   │   └── ublock_extra_rules.txt      # Cosmetic ad & promo rules
+│   │   │   ├── adblock/
+│   │   │   │   └── default_rules.txt           # Brave Shields ad/tracker filter rules
 │   │   │   └── scripts/
 │   │   │       ├── ad_skipper.js               # Ad break suppression and audio silencer
 │   │   │       ├── amoled_theme.css            # AMOLED #000000 & UI suppression styling
@@ -232,7 +232,6 @@ Hum/
 │   │   │   │   ├── BraveShieldNetworkInterceptor.kt # Subresource filter
 │   │   │   │   └── BraveShieldSyncWorker.kt    # Daily WorkManager background updater
 │   │   │   ├── playback/
-│   │   │   │   ├── AudioDiskCache.kt           # Zero-data repeat play flash cache
 │   │   │   │   └── MediaPlaybackService.kt     # System MediaSession, WakeLock & Bluetooth
 │   │   │   ├── ui/
 │   │   │   │   └── SettingsBottomSheet.kt      # Hum settings, 21 icon carousel, player info

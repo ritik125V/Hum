@@ -237,6 +237,17 @@
                 notifyTrackChanged(title, artist || 'YouTube Music', 'YouTube Music', artwork);
             }
 
+            // Audio-only mode: video tracks have no artwork in #song-image (only a 1x1 placeholder),
+            // so show the video's thumbnail where the hidden video would have been.
+            if (vd && vd.video_id && document.documentElement.classList.contains('hum-audio-only')) {
+                const art = document.querySelector('ytmusic-player #song-image img');
+                if (art && (!art.src || art.src.startsWith('data:') ||
+                            (art.dataset.humVid && art.dataset.humVid !== vd.video_id))) {
+                    art.dataset.humVid = vd.video_id;
+                    art.src = 'https://i.ytimg.com/vi/' + vd.video_id + '/hqdefault.jpg';
+                }
+            }
+
             // Ensure miniplayer thumbnail is visible when a track is loaded
             const miniThumb = pb ? pb.querySelector('.mweb-thumbnail-image-wrapper img') : null;
             if (miniThumb && miniThumb.hasAttribute('hidden') && miniThumb.src) {
@@ -313,27 +324,40 @@
         }
     }, true);
 
-    // 7. Targeted Player State Observer on #player-page only
+    // 7. Player open/closed state. On mobile web the reliable signal is
+    //    ytmusic-app-layout[player-ui-state]: PLAYER_PAGE_OPEN (full player) vs PLAYER_BAR_ONLY (mini).
+    //    (#player-page's own player-page-ui-state stays FULL_PLAYER_VIEW even when nothing is playing.)
+    function isWebPlayerOpen() {
+        const layout = document.querySelector('ytmusic-app-layout');
+        if (layout && layout.hasAttribute('player-ui-state')) {
+            return layout.getAttribute('player-ui-state') === 'PLAYER_PAGE_OPEN';
+        }
+        const pp = document.getElementById('player-page');
+        return pp ? pp.getAttribute('player-page-ui-state') === 'FULL_PLAYER_VIEW' : false;
+    }
+
     function observePlayerState() {
-        const playerPage = document.getElementById('player-page');
-        if (!playerPage) {
+        const layout = document.querySelector('ytmusic-app-layout');
+        if (!layout) {
             setTimeout(observePlayerState, 500);
             return;
         }
-        if (playerPage.__brave_state_observer) return;
-        playerPage.__brave_state_observer = true;
+        if (layout.__brave_state_observer) return;
+        layout.__brave_state_observer = true;
 
+        let lastOpen = null;
         const updateState = () => {
-            const state = playerPage.getAttribute('player-page-ui-state');
-            const isFull = state === 'FULL_PLAYER_VIEW';
+            const isOpen = isWebPlayerOpen();
+            if (isOpen === lastOpen) return;
+            lastOpen = isOpen;
             if (window.BraveMusicBridge && typeof window.BraveMusicBridge.onPlayerState === 'function') {
-                window.BraveMusicBridge.onPlayerState(isFull);
+                window.BraveMusicBridge.onPlayerState(isOpen);
             }
             syncTrackInfoFromPlayer();
         };
 
         const observer = new MutationObserver(updateState);
-        observer.observe(playerPage, { attributes: true, attributeFilter: ['player-page-ui-state'] });
+        observer.observe(layout, { attributes: true, attributeFilter: ['player-ui-state'] });
         updateState();
     }
 
@@ -410,14 +434,12 @@
             if (video) video.currentTime = seconds;
         },
         isPlayerExpanded: function() {
-            const pp = document.getElementById('player-page');
-            return pp ? pp.getAttribute('player-page-ui-state') === 'FULL_PLAYER_VIEW' : false;
+            return isWebPlayerOpen();
         },
         collapsePlayer: function() {
-            const pp = document.getElementById('player-page');
-            const isFull = pp && pp.getAttribute('player-page-ui-state') === 'FULL_PLAYER_VIEW';
-            if (isFull) {
-                const btn = document.querySelector('#collapse-button button') ||
+            if (isWebPlayerOpen()) {
+                const btn = document.querySelector('ytmusic-player-page .collapse-button button') ||
+                            document.querySelector('#collapse-button button') ||
                             document.querySelector('#collapse-button') ||
                             document.querySelector('[aria-label*="Minim" i], [aria-label*="Close player" i]');
                 if (btn) {
